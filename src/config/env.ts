@@ -21,5 +21,4 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   databaseUrl: required("DATABASE_URL"),
   clientBaseUrl: process.env.CLIENT_BASE_URL ?? "http://localhost:3000",
-  openAiApiKey: process.env.OPENAI_API_KEY ?? "",
 } as const;

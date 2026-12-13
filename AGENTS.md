@@ -22,7 +22,7 @@ DocuMind is an early-stage TypeScript/Node.js API for document ingestion and sem
 - Runtime config requires `DATABASE_URL`; `PORT` defaults to 5000 and `CLIENT_BASE_URL` defaults to `http://localhost:3000`.
 - Drizzle Kit loads `.env` from `drizzle.config.ts` and fails with a clear message when `DATABASE_URL` is absent.
 - Docker Compose maps host port `5433` to container port `5432`, using database `documind`, user `postgres`, and password `postgres`. `.env.example` currently has a placeholder URL on port `5432`; adjust the local `DATABASE_URL` to `postgresql://postgres:postgres@localhost:5433/documind` when using Compose.
-- The vector column uses 1536 dimensions, and `docker/init.sql` enables `vector`. The init script only runs when PostgreSQL initializes a fresh data volume; existing volumes may need the extension enabled separately.
+- The vector column uses 768 dimensions for Ollama's `nomic-embed-text` embeddings, and `docker/init.sql` enables `vector`. The init script only runs when PostgreSQL initializes a fresh data volume; existing volumes may need the extension enabled separately.
 - Schema exports must be added to `src/db/schema/index.ts` so Drizzle Kit discovers them.
 
 ## Useful commands

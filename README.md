@@ -53,7 +53,8 @@ The API listens on `PORT` (default `5000`). Check `http://localhost:5000/api/hea
 | `NODE_ENV` | Runtime environment label | `development` |
 | `DATABASE_URL` | PostgreSQL connection URL; required | Set for your database |
 | `CLIENT_BASE_URL` | Allowed CORS origin | `http://localhost:3000` |
-| `OPENAI_API_KEY` | Reserved for future embedding integration | Empty |
+| `OLLAMA_BASE_URL` | Ollama API base URL for embedding generation | `http://localhost:11434` |
+| `OLLAMA_EMBEDDING_MODEL` | Ollama model used for embeddings | `nomic-embed-text` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Documented for local database setup; Compose currently defines its own values | See `docker-compose.yml` |
 
 ## Commands
@@ -72,7 +73,7 @@ The API listens on `PORT` (default `5000`). Check `http://localhost:5000/api/hea
 ## Data model
 
 - `documents` stores document name, file path, status, and creation time.
-- `document_chunks` stores chunk text, its index, an optional 1536-dimensional vector embedding, and creation time. Each chunk references a document and is deleted when its parent document is deleted.
+- `document_chunks` stores chunk text, its index, an optional 768-dimensional vector embedding, and creation time. Each chunk references a document and is deleted when its parent document is deleted.
 - `docker/init.sql` enables the PostgreSQL `vector` extension for a fresh Compose database volume.
 
 Drizzle reads schema exports from `src/db/schema/index.ts`. Its settings are in `drizzle.config.ts`; generated migrations go in `drizzle/`.

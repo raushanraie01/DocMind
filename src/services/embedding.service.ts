@@ -1,14 +1,10 @@
 import "dotenv/config";
-import OpenAI from "openai";
 
-export const EMBEDDING_DIMENSIONS = 1536;
-const EMBEDDING_MODEL = "text-embedding-3-small";
+export const EMBEDDING_DIMENSIONS = 768;
+const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
+const DEFAULT_OLLAMA_MODEL = "nomic-embed-text";
 
-export type EmbeddingServiceErrorCode =
-  | "MISSING_API_KEY"
-  | "INVALID_INPUT"
-  | "API_REQUEST_FAILED"
-  | "INVALID_RESPONSE";
+export type EmbeddingServiceErrorCode = "INVALID_INPUT" | "API_REQUEST_FAILED" | "INVALID_RESPONSE";
 
 export class EmbeddingServiceError extends Error {
   constructor(
@@ -21,88 +17,89 @@ export class EmbeddingServiceError extends Error {
   }
 }
 
-let client: OpenAI | undefined;
-
-function getClient(): OpenAI {
-  if (client) return client;
-
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new EmbeddingServiceError(
-      "MISSING_API_KEY",
-      "OPENAI_API_KEY must be configured before generating embeddings.",
-    );
-  }
-
-  // Create the SDK client lazily so importing this service does not require a key.
-  client = new OpenAI({ apiKey });
-  return client;
+function getOllamaConfig(): { baseUrl: string; model: string } {
+  return {
+    baseUrl: (process.env.OLLAMA_BASE_URL?.trim() || DEFAULT_OLLAMA_BASE_URL).replace(/\/+$/, ""),
+    model: process.env.OLLAMA_EMBEDDING_MODEL?.trim() || DEFAULT_OLLAMA_MODEL,
+  };
 }
 
 function validateTexts(texts: string[]): void {
   if (texts.length === 0) {
     throw new EmbeddingServiceError("INVALID_INPUT", "At least one text is required to generate embeddings.");
   }
-  if (texts.some((text) => text.trim().length === 0)) {
+  if (texts.some((text) => typeof text !== "string" || text.trim().length === 0)) {
     throw new EmbeddingServiceError("INVALID_INPUT", "Embedding input texts cannot be empty.");
   }
 }
 
-/** Generate one 1536-dimensional embedding for a single text. */
+/** Generate one 768-dimensional embedding for a single text. */
 export async function generateEmbedding(text: string): Promise<number[]> {
   const [embedding] = await generateEmbeddings([text]);
   if (!embedding) {
-    throw new EmbeddingServiceError("INVALID_RESPONSE", "OpenAI returned no embedding for the input text.");
+    throw new EmbeddingServiceError("INVALID_RESPONSE", "Ollama returned no embedding for the input text.");
   }
   return embedding;
 }
 
-/** Generate embeddings in one OpenAI API request, preserving input order. */
+/** Generate embeddings for multiple texts in one Ollama API request, preserving input order. */
 export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
   validateTexts(texts);
+  const { baseUrl, model } = getOllamaConfig();
 
+  let response: Response;
   try {
-    const response = await getClient().embeddings.create({
-      model: EMBEDDING_MODEL,
-      input: texts,
-      dimensions: EMBEDDING_DIMENSIONS,
-      encoding_format: "float",
+    response = await fetch(`${baseUrl}/api/embed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, input: texts }),
     });
-
-    if (response.data.length !== texts.length) {
-      throw new EmbeddingServiceError(
-        "INVALID_RESPONSE",
-        `OpenAI returned ${response.data.length} embeddings for ${texts.length} inputs.`,
-      );
-    }
-
-    const embeddings = new Array<number[] | undefined>(texts.length);
-    for (const item of response.data) {
-      if (item.index < 0 || item.index >= texts.length || embeddings[item.index] !== undefined) {
-        throw new EmbeddingServiceError("INVALID_RESPONSE", "OpenAI returned invalid embedding indexes.");
-      }
-      if (item.embedding.length !== EMBEDDING_DIMENSIONS || !item.embedding.every(Number.isFinite)) {
-        throw new EmbeddingServiceError(
-          "INVALID_RESPONSE",
-          `OpenAI returned an embedding with an invalid dimension; expected ${EMBEDDING_DIMENSIONS}.`,
-        );
-      }
-      embeddings[item.index] = item.embedding;
-    }
-
-    if (embeddings.some((embedding) => embedding === undefined)) {
-      throw new EmbeddingServiceError("INVALID_RESPONSE", "OpenAI returned an incomplete embedding response.");
-    }
-
-    return embeddings as number[][];
   } catch (error) {
-    if (error instanceof EmbeddingServiceError) throw error;
+    throw new EmbeddingServiceError("API_REQUEST_FAILED", "Could not connect to the Ollama embedding API.", {
+      cause: error,
+    });
+  }
 
-    const status = error instanceof OpenAI.APIError ? ` (HTTP ${error.status})` : "";
+  if (!response.ok) {
     throw new EmbeddingServiceError(
       "API_REQUEST_FAILED",
-      `OpenAI embeddings request failed${status}.`,
-      { cause: error },
+      `Ollama embedding request failed (HTTP ${response.status}).`,
     );
   }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    throw new EmbeddingServiceError("INVALID_RESPONSE", "Ollama returned invalid JSON.", { cause: error });
+  }
+
+  if (
+    typeof payload !== "object" || payload === null ||
+    !("embeddings" in payload) || !Array.isArray(payload.embeddings)
+  ) {
+    throw new EmbeddingServiceError("INVALID_RESPONSE", "Ollama response did not contain an embeddings array.");
+  }
+
+  const embeddings: unknown[] = payload.embeddings;
+  if (embeddings.length !== texts.length) {
+    throw new EmbeddingServiceError(
+      "INVALID_RESPONSE",
+      `Ollama returned ${embeddings.length} embeddings for ${texts.length} inputs.`,
+    );
+  }
+
+  for (const embedding of embeddings) {
+    if (
+      !Array.isArray(embedding) || embedding.length !== EMBEDDING_DIMENSIONS ||
+      !embedding.every((value) => typeof value === "number" && Number.isFinite(value))
+    ) {
+      throw new EmbeddingServiceError(
+        "INVALID_RESPONSE",
+        `Each Ollama embedding must contain exactly ${EMBEDDING_DIMENSIONS} finite numeric values.`,
+      );
+    }
+  }
+
+  return embeddings as number[][];
 }

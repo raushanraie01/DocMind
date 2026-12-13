@@ -12,7 +12,7 @@ export const documentChunks = pgTable("document_chunks", {
 
   content: text("content").notNull(),
 
-  embedding: vector("embedding", { dimensions: 1536 }),
+  embedding: vector("embedding", { dimensions: 768 }),
 
   chunkIndex: integer("chunk_index").notNull(),
 
