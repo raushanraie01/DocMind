@@ -5,6 +5,7 @@ import { db } from "./config/db.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error.middleware.js";
 import { notFound } from "./middleware/not-found.middleware.js";
+import documentRouter from "./routes/document.routes.js";
 import healthRouter from "./routes/health.routes.js";
 
 const app: Express = express();
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use("/api", healthRouter);
+app.use("/api/documents", documentRouter);
 app.use(notFound);
 app.use(errorHandler);
 
