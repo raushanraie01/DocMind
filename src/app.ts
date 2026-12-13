@@ -7,6 +7,8 @@ import { errorHandler } from "./middleware/error.middleware.js";
 import { notFound } from "./middleware/not-found.middleware.js";
 import documentRouter from "./routes/document.routes.js";
 import healthRouter from "./routes/health.routes.js";
+import askRouter from "./routes/ask.routes.js";
+import searchRouter from "./routes/search.routes.js";
 
 const app: Express = express();
 
@@ -19,6 +21,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use("/api", healthRouter);
 app.use("/api/documents", documentRouter);
+app.use("/api/search", searchRouter);
+app.use("/api/ask", askRouter);
 app.use(notFound);
 app.use(errorHandler);
 
